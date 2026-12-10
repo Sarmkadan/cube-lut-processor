@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>CubeLutProcessor.Cli</RootNamespace>
+    <AssemblyName>cube-lut</AssemblyName>
+    <IsPackable>true</IsPackable>
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>cube-lut</ToolCommandName>
+    <PackageId>CubeLutProcessor.Cli</PackageId>
+    <Version>0.1.0</Version>
+    <Authors>Vladyslav Zaiets</Authors>
+    <Description>Command-line batch colour grading with .cube/.3dl 3D LUTs.</Description>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="CubeLutProcessor.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\CubeLutProcessor\CubeLutProcessor.csproj" />
+  </ItemGroup>
+
+</Project>
