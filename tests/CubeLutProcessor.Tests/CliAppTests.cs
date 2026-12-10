@@ -1,0 +1,96 @@
+using CubeLutProcessor;
+using CubeLutProcessor.Cli;
+
+namespace CubeLutProcessor.Tests;
+
+public sealed class CliAppTests : IDisposable
+{
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), $"cube-lut-cli-{Guid.NewGuid():N}");
+
+    public CliAppTests() => Directory.CreateDirectory(_dir);
+
+    public void Dispose() => Directory.Delete(_dir, recursive: true);
+
+    private static async Task<(int Code, string Out, string Err, byte[] Stdout)> Run(byte[] stdin, params string[] args)
+    {
+        using var o = new StringWriter();
+        using var e = new StringWriter();
+        using var si = new MemoryStream(stdin);
+        using var so = new MemoryStream();
+        int code = await new CliApp(o, e, si, so).RunAsync(args);
+        return (code, o.ToString(), e.ToString(), so.ToArray());
+    }
+
+    private string Save(Lut3D lut, string name)
+    {
+        string path = Path.Combine(_dir, name);
+        LutFile.Save(lut, path);
+        return path;
+    }
+
+    [Fact]
+    public async Task Compose_WritesComposedLut()
+    {
+        string a = Save(TestLuts.Negative(5), "a.cube");
+        string b = Save(TestLuts.Negative(5), "b.3dl");
+        string outPath = Path.Combine(_dir, "ab.cube");
+        var r = await Run([], "compose", a, b, "-o", outPath);
+        Assert.Equal(0, r.Code);
+        var lut = LutFile.Load(outPath);
+        TestLuts.AssertClose(new Rgb(0.25f, 0.5f, 0.75f), lut[1, 2, 3], 1e-3f);
+    }
+
+    [Fact]
+    public async Task Validate_BadLut_ExitsOneAndReportsNaN()
+    {
+        string path = Path.Combine(_dir, "bad.cube");
+        await File.WriteAllTextAsync(path, "LUT_3D_SIZE 2\n0 0 0\n1 0 0\n0 1 0\nnan 1 0\n0 0 1\n1 0 1\n0 1 1\n1 1 1\n");
+        var r = await Run([], "validate", path);
+        Assert.Equal(1, r.Code);
+        Assert.Contains("non-finite", r.Out, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Validate_StrictFailsOnWarnings()
+    {
+        string path = Save(TestLuts.Gain(3, 1.5f), "hot.cube");
+        Assert.Equal(0, (await Run([], "validate", path)).Code);
+        Assert.Equal(1, (await Run([], "validate", path, "--strict")).Code);
+    }
+
+    [Fact]
+    public async Task Resize_ChangesSize()
+    {
+        string path = Save(Lut3D.Identity(5), "id.cube");
+        string outPath = Path.Combine(_dir, "id33.cube");
+        var r = await Run([], "resize", path, "--size", "33", "-o", outPath);
+        Assert.Equal(0, r.Code);
+        Assert.Equal(33, LutFile.Load(outPath).Size);
+    }
+
+    [Fact]
+    public async Task Pipe_TransformsRawFrames()
+    {
+        string path = Save(TestLuts.Negative(5), "neg.cube");
+        byte[] frame = [0, 128, 255, 10, 20, 30];
+        var r = await Run(frame, "pipe", "--lut", path, "--width", "2", "--height", "1", "--pix-fmt", "rgb24", "--interp", "tri");
+        Assert.Equal(0, r.Code);
+        Assert.Equal(new byte[] { 255, 127, 0, 245, 235, 225 }, r.Stdout);
+        Assert.Contains("processed 1 frames", r.Err, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task UnknownCommand_ReturnsUsageError()
+    {
+        var r = await Run([], "explode");
+        Assert.Equal(2, r.Code);
+        Assert.Contains("Unknown command", r.Err, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Apply_MissingLut_ReturnsUsageError()
+    {
+        var r = await Run([], "apply", "in.png", "out.png");
+        Assert.Equal(2, r.Code);
+    }
+}
