@@ -176,9 +176,15 @@ internal sealed class CliApp
         }
 
         string output = a.Require("-o", "--output");
-        var result = LutInverter.Invert(LutFile.Load(a.Positionals[0]), a.GetInt("--size", "-s"), a.GetInt("--iterations") ?? 40, Mode(a));
-        LutFile.Save(result, output);
+        var result = LutInverter.InvertWithStatistics(LutFile.Load(a.Positionals[0]), a.GetInt("--size", "-s"), a.GetInt("--iterations") ?? 40, Mode(a));
+        LutFile.Save(result.Inverse, output);
         _out.WriteLine($"inverted: {output}");
+        _out.WriteLine(FormattableString.Invariant($"residual: max {result.MaxError:G6}, mean {result.MeanError:G6}, non-converged {result.NonConvergedCount} of {result.Inverse.EntryCount} points"));
+        if (result.NonConvergedCount > 0)
+        {
+            _err.WriteLine($"warning: {result.NonConvergedCount} points did not reach the convergence tolerance; their values are best-effort.");
+        }
+
         return 0;
     }
 

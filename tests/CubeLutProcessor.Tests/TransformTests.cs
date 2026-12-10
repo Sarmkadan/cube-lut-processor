@@ -83,6 +83,58 @@ public class TransformTests
     }
 
     [Fact]
+    public void Invert_SaturationMatrixGain18_RoundTripsInsideGamut()
+    {
+        var forward = Lut3D.FromFunction(17, c => SaturationMatrix(c, 1.8f));
+        var inverse = LutInverter.Invert(forward);
+        int checkedPoints = 0;
+        for (int ir = 0; ir <= 10; ir++)
+        {
+            for (int ig = 0; ig <= 10; ig++)
+            {
+                for (int ib = 0; ib <= 10; ib++)
+                {
+                    var c = new Rgb(ir / 10f, ig / 10f, ib / 10f);
+                    var t = SaturationMatrix(c, 1.8f);
+                    if (!InUnitCube(t))
+                    {
+                        continue;
+                    }
+
+                    var back = Interpolator.Tetrahedral.Sample(inverse, t);
+                    Assert.True(c.MaxAbsDifference(back) <= 1e-3f, $"Round trip of {c} via {t} gave {back}");
+                    checkedPoints++;
+                }
+            }
+        }
+
+        Assert.True(checkedPoints > 100, $"Only {checkedPoints} in-gamut points were checked.");
+    }
+
+    [Fact]
+    public void Invert_ConstantLut_ReportsNonConvergedWithoutNaN()
+    {
+        var constant = Lut3D.FromFunction(9, _ => new Rgb(0.5f, 0.5f, 0.5f));
+        var result = LutInverter.InvertWithStatistics(constant);
+        Assert.Equal(result.Inverse.EntryCount - 1, result.NonConvergedCount);
+        Assert.Equal(0.5f, result.MaxError, 1e-6f);
+        foreach (var v in result.Inverse.Data)
+        {
+            Assert.True(float.IsFinite(v), "Inverse contains a non-finite value.");
+        }
+    }
+
+    private static Rgb SaturationMatrix(Rgb c, float gain)
+    {
+        float luma = (0.2126f * c.R) + (0.7152f * c.G) + (0.0722f * c.B);
+        float k = 1f - gain;
+        return new Rgb((gain * c.R) + (k * luma), (gain * c.G) + (k * luma), (gain * c.B) + (k * luma));
+    }
+
+    private static bool InUnitCube(Rgb v) =>
+        v.R is >= 0f and <= 1f && v.G is >= 0f and <= 1f && v.B is >= 0f and <= 1f;
+
+    [Fact]
     public void Lut3D_WrongDataLength_Throws() =>
         Assert.Throws<ArgumentException>(() => new Lut3D(2, new float[10]));
 }
