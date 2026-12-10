@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>CubeLutProcessor</RootNamespace>
+    <AssemblyName>CubeLutProcessor</AssemblyName>
+    <IsPackable>true</IsPackable>
+
+    <PackageId>CubeLutProcessor</PackageId>
+    <Version>0.1.0</Version>
+    <Authors>Vladyslav Zaiets</Authors>
+    <Description>Parse, validate, compose and apply .cube/.3dl 3D LUTs to images and raw video frames.</Description>
+    <PackageTags>lut;cube;3dl;color-grading;ffmpeg;video;image</PackageTags>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <RepositoryType>git</RepositoryType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="../../README.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="CubeLutProcessor.Tests" />
+    <InternalsVisibleTo Include="cube-lut" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="SkiaSharp" Version="3.116.1" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="3.116.1" />
+  </ItemGroup>
+
+</Project>

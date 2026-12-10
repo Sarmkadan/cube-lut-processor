@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/CubeLutProcessor/CubeLutProcessor.csproj" />
+    <Project Path="src/CubeLutProcessor.Cli/CubeLutProcessor.Cli.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/CubeLutProcessor.Tests/CubeLutProcessor.Tests.csproj" />
+  </Folder>
+</Solution>

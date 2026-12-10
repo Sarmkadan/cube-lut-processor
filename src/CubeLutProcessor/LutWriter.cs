@@ -1,0 +1,85 @@
+using System.Globalization;
+
+namespace CubeLutProcessor;
+
+/// <summary>Serialises <see cref="Lut3D"/> instances to <c>.cube</c> and <c>.3dl</c>.</summary>
+public static class LutWriter
+{
+    public static void WriteCube(Lut3D lut, TextWriter writer)
+    {
+        ArgumentNullException.ThrowIfNull(lut);
+        ArgumentNullException.ThrowIfNull(writer);
+        var inv = CultureInfo.InvariantCulture;
+        if (!string.IsNullOrEmpty(lut.Title))
+        {
+            writer.Write("TITLE \"");
+            writer.Write(lut.Title.Replace("\"", "'", StringComparison.Ordinal));
+            writer.Write("\"\n");
+        }
+
+        writer.Write(string.Create(inv, $"LUT_3D_SIZE {lut.Size}\n"));
+        if (lut.DomainMin != new Rgb(0f, 0f, 0f) || lut.DomainMax != new Rgb(1f, 1f, 1f))
+        {
+            writer.Write(string.Create(inv, $"DOMAIN_MIN {F(lut.DomainMin.R)} {F(lut.DomainMin.G)} {F(lut.DomainMin.B)}\n"));
+            writer.Write(string.Create(inv, $"DOMAIN_MAX {F(lut.DomainMax.R)} {F(lut.DomainMax.G)} {F(lut.DomainMax.B)}\n"));
+        }
+
+        var d = lut.Data;
+        for (int i = 0; i < d.Length; i += 3)
+        {
+            writer.Write(F(d[i]));
+            writer.Write(' ');
+            writer.Write(F(d[i + 1]));
+            writer.Write(' ');
+            writer.Write(F(d[i + 2]));
+            writer.Write('\n');
+        }
+    }
+
+    /// <summary>Writes a .3dl with a 10-bit input mesh and integer output scaled to <paramref name="outputMax"/>.</summary>
+    public static void Write3dl(Lut3D lut, TextWriter writer, int outputMax = 4095)
+    {
+        ArgumentNullException.ThrowIfNull(lut);
+        ArgumentNullException.ThrowIfNull(writer);
+        ArgumentOutOfRangeException.ThrowIfLessThan(outputMax, 1);
+        int n = lut.Size;
+        var mesh = new string[n];
+        for (int i = 0; i < n; i++)
+        {
+            mesh[i] = ((int)Math.Round(i * 1023.0 / (n - 1))).ToString(CultureInfo.InvariantCulture);
+        }
+
+        writer.Write(string.Join(' ', mesh));
+        writer.Write('\n');
+        for (int r = 0; r < n; r++)
+        {
+            for (int g = 0; g < n; g++)
+            {
+                for (int b = 0; b < n; b++)
+                {
+                    var c = lut[r, g, b];
+                    writer.Write(string.Create(CultureInfo.InvariantCulture, $"{Q(c.R, outputMax)} {Q(c.G, outputMax)} {Q(c.B, outputMax)}\n"));
+                }
+            }
+        }
+    }
+
+    public static string ToCubeString(Lut3D lut)
+    {
+        using var sw = new StringWriter(CultureInfo.InvariantCulture);
+        WriteCube(lut, sw);
+        return sw.ToString();
+    }
+
+    private static string F(float v) => v.ToString("0.0######", CultureInfo.InvariantCulture);
+
+    private static int Q(float v, int max)
+    {
+        if (float.IsNaN(v))
+        {
+            return 0;
+        }
+
+        return (int)Math.Round(Math.Clamp(v, 0f, 1f) * max);
+    }
+}
