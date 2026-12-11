@@ -71,7 +71,50 @@ public static class LutWriter
         return sw.ToString();
     }
 
-    private static string F(float v) => v.ToString("0.0######", CultureInfo.InvariantCulture);
+    private static string F(float v)
+    {
+        var inv = CultureInfo.InvariantCulture;
+        if (!float.IsFinite(v))
+        {
+            return v.ToString(inv);
+        }
+
+        // "R" is the shortest string that parses back to the same float, but it may use exponent notation
+        // (e.g. "1E-08"), which some hosts reject. Expand it to fixed notation by moving the decimal point.
+        string s = v.ToString("R", inv);
+        int e = s.IndexOf('E');
+        if (e < 0)
+        {
+            return s.Contains('.', StringComparison.Ordinal) ? s : s + ".0";
+        }
+
+        string mantissa = s[..e];
+        int exponent = int.Parse(s[(e + 1)..], NumberStyles.AllowLeadingSign, inv);
+        bool negative = mantissa[0] == '-';
+        if (negative)
+        {
+            mantissa = mantissa[1..];
+        }
+
+        int dot = mantissa.IndexOf('.', StringComparison.Ordinal);
+        string digits = dot < 0 ? mantissa : mantissa.Remove(dot, 1);
+        int pointPos = (dot < 0 ? mantissa.Length : dot) + exponent;
+        string body;
+        if (pointPos <= 0)
+        {
+            body = "0." + new string('0', -pointPos) + digits;
+        }
+        else if (pointPos >= digits.Length)
+        {
+            body = digits + new string('0', pointPos - digits.Length) + ".0";
+        }
+        else
+        {
+            body = digits[..pointPos] + "." + digits[pointPos..];
+        }
+
+        return negative ? "-" + body : body;
+    }
 
     private static int Q(float v, int max)
     {
