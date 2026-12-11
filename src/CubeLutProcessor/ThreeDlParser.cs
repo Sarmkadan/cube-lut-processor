@@ -36,6 +36,11 @@ public static class ThreeDlParser
         while ((line = reader.ReadLine()) != null)
         {
             lineNumber++;
+            if (lineNumber == 1 && line.Length > 0 && line[0] == '\uFEFF')
+            {
+                line = line[1..];
+            }
+
             string trimmed = line.Trim();
             int comment = trimmed.IndexOf('#');
             if (comment >= 0)
@@ -51,6 +56,11 @@ public static class ThreeDlParser
             if (char.IsLetter(trimmed[0]) || trimmed.StartsWith("3DMESH", StringComparison.OrdinalIgnoreCase))
             {
                 // Header keywords such as "3DMESH" are informational; "Mesh <inputBits> <outputBits>" gives the output depth.
+                if (rows.Count > 0)
+                {
+                    throw new LutFormatException("Header keyword found after table data started.", lineNumber);
+                }
+
                 meshOutputBits = TryParseMeshOutputBits(trimmed) ?? meshOutputBits;
                 continue;
             }

@@ -31,6 +31,11 @@ public static class CubeParser
         while ((line = reader.ReadLine()) != null)
         {
             lineNumber++;
+            if (lineNumber == 1 && line.Length > 0 && line[0] == '\uFEFF')
+            {
+                line = line[1..];
+            }
+
             string trimmed = line.Trim();
             // TITLE is parsed before comment stripping so a '#' inside a quoted title survives.
             if (!IsTitleLine(trimmed))
@@ -62,6 +67,11 @@ public static class CubeParser
                         title = ParseTitle(trimmed);
                         break;
                     case "LUT_3D_SIZE":
+                        if (data != null)
+                        {
+                            throw new LutFormatException("Duplicate LUT_3D_SIZE.", lineNumber);
+                        }
+
                         if (parts.Length != 2 || !int.TryParse(parts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out size))
                         {
                             throw new LutFormatException("LUT_3D_SIZE requires one integer.", lineNumber);
