@@ -77,7 +77,9 @@ public sealed class Lut3D
         var min = domainMin ?? new Rgb(0f, 0f, 0f);
         var max = domainMax ?? new Rgb(1f, 1f, 1f);
         var data = new float[size * size * size * 3];
-        float step = 1f / (size - 1);
+        var xs = AxisCoordinates(size, min.R, max.R);
+        var ys = AxisCoordinates(size, min.G, max.G);
+        var zs = AxisCoordinates(size, min.B, max.B);
         int i = 0;
         for (int b = 0; b < size; b++)
         {
@@ -85,10 +87,7 @@ public sealed class Lut3D
             {
                 for (int r = 0; r < size; r++)
                 {
-                    var input = new Rgb(
-                        min.R + ((max.R - min.R) * r * step),
-                        min.G + ((max.G - min.G) * g * step),
-                        min.B + ((max.B - min.B) * b * step));
+                    var input = new Rgb(xs[r], ys[g], zs[b]);
                     var o = transform(input);
                     data[i++] = o.R;
                     data[i++] = o.G;
@@ -98,5 +97,32 @@ public sealed class Lut3D
         }
 
         return new Lut3D(size, data, min, max, title);
+    }
+
+    private static float[] AxisCoordinates(int size, float lo, float hi)
+    {
+        var axis = new float[size];
+        for (int i = 0; i < size; i++)
+        {
+            axis[i] = Coord(i, size, lo, hi);
+        }
+
+        return axis;
+    }
+
+    // Endpoints are returned verbatim: lo + (hi - lo) * 1 is not always exactly hi in single precision.
+    private static float Coord(int i, int size, float lo, float hi)
+    {
+        if (i == 0)
+        {
+            return lo;
+        }
+
+        if (i == size - 1)
+        {
+            return hi;
+        }
+
+        return lo + ((hi - lo) * (i / (float)(size - 1)));
     }
 }
