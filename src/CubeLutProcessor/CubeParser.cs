@@ -182,19 +182,42 @@ public static class CubeParser
     {
         int end = line.IndexOfAny([' ', '\t']);
         string token = end < 0 ? line : line[..end];
-        return float.TryParse(token, NumberStyles.Float, CultureInfo.InvariantCulture, out _);
+        return TryParseFloatToken(token, out _);
+    }
+
+    // float.TryParse plus the printf-style spellings written by C exporters:
+    // nan, inf, infinity, optionally signed, case-insensitive.
+    private static bool TryParseFloatToken(string token, out float value)
+    {
+        if (float.TryParse(token, NumberStyles.Float, CultureInfo.InvariantCulture, out value))
+        {
+            return true;
+        }
+
+        bool signed = token.Length > 0 && token[0] is '+' or '-';
+        bool negative = token.Length > 0 && token[0] == '-';
+        string body = signed ? token[1..] : token;
+        if (body.Equals("nan", StringComparison.OrdinalIgnoreCase))
+        {
+            value = float.NaN;
+            return true;
+        }
+
+        if (body.Equals("inf", StringComparison.OrdinalIgnoreCase) || body.Equals("infinity", StringComparison.OrdinalIgnoreCase))
+        {
+            value = negative ? float.NegativeInfinity : float.PositiveInfinity;
+            return true;
+        }
+
+        value = 0f;
+        return false;
     }
 
     internal static float ParseFloat(string s, int lineNumber)
     {
-        if (float.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out float v))
+        if (TryParseFloatToken(s, out float v))
         {
             return v;
-        }
-
-        if (s.Equals("nan", StringComparison.OrdinalIgnoreCase))
-        {
-            return float.NaN;
         }
 
         throw new LutFormatException($"'{s}' is not a number.", lineNumber);
