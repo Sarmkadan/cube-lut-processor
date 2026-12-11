@@ -21,6 +21,13 @@ public sealed class ParsedArgsStrictnessTests
     }
 
     [Fact]
+    public void AllOrdered_InterleavedNames_ReturnsArgumentOrder()
+    {
+        var parsed = ParsedArgs.Parse(["-l", "a", "--lut", "b", "-l", "c"]);
+        Assert.Equal(["a", "b", "c"], parsed.AllOrdered("--lut", "-l"));
+    }
+
+    [Fact]
     public void Parse_DoubleDash_TreatsRestAsPositionals()
     {
         var parsed = ParsedArgs.Parse(["-o", "out.cube", "--", "-weird.cube", "--lut"]);

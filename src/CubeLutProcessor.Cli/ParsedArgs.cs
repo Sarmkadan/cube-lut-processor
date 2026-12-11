@@ -17,6 +17,8 @@ internal sealed class ParsedArgs
 
     private readonly Dictionary<string, List<string>> _options = new(StringComparer.Ordinal);
 
+    private readonly List<(int Seq, string Name, string Value)> _ordered = [];
+
     public List<string> Positionals { get; } = [];
 
     public static ParsedArgs Parse(IEnumerable<string> args)
@@ -126,6 +128,17 @@ internal sealed class ParsedArgs
 
     public IReadOnlyList<string> All(string name) => _options.TryGetValue(name, out var v) ? v : [];
 
+    /// <summary>Returns the values of all given option names in command-line order, across aliases; empty if none were given.</summary>
+    public IReadOnlyList<string> AllOrdered(params string[] names)
+    {
+        var wanted = new HashSet<string>(names, StringComparer.Ordinal);
+        return _ordered
+            .Where(e => wanted.Contains(e.Name))
+            .OrderBy(e => e.Seq)
+            .Select(e => e.Value)
+            .ToList();
+    }
+
     public string? Get(params string[] names)
     {
         foreach (string n in names)
@@ -167,6 +180,7 @@ internal sealed class ParsedArgs
         }
 
         list.Add(value);
+        _ordered.Add((_ordered.Count, name, value));
     }
 }
 

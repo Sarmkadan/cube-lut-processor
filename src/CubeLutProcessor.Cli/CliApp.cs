@@ -79,7 +79,7 @@ internal sealed class CliApp
             throw new CliUsageException("apply requires <in-image> and <out-image>.");
         }
 
-        var paths = a.All("--lut").Concat(a.All("-l")).ToList();
+        var paths = a.AllOrdered("--lut", "-l");
         if (paths.Count == 0)
         {
             throw new CliUsageException("apply requires --lut.");

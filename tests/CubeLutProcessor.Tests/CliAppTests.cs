@@ -1,5 +1,6 @@
 using CubeLutProcessor;
 using CubeLutProcessor.Cli;
+using SkiaSharp;
 
 namespace CubeLutProcessor.Tests;
 
@@ -152,5 +153,56 @@ public sealed class CliAppTests : IDisposable
     {
         var r = await Run([], "apply", "in.png", "out.png");
         Assert.Equal(2, r.Code);
+    }
+
+    [Fact]
+    public async Task Apply_MixedLutAliases_PreserveCommandLineOrder()
+    {
+        string input = WriteInputPng();
+        string gain = Save(TestLuts.Gain(9, 0.5f), "gain.cube");
+        string neg = Save(TestLuts.Negative(9), "neg.cube");
+
+        string out1 = Path.Combine(_dir, "out.png");
+        var r1 = await Run([], "apply", input, out1, "-l", gain, "--lut", neg);
+        Assert.Equal(0, r1.Code);
+        AssertNearPixel(out1, 230, 204, 179);
+
+        string out2 = Path.Combine(_dir, "out2.png");
+        var r2 = await Run([], "apply", input, out2, "--lut", neg, "-l", gain);
+        Assert.Equal(0, r2.Code);
+        AssertNearPixel(out2, 102, 77, 51);
+    }
+
+    [Fact]
+    public async Task Apply_EqualsSyntaxAndShortAlias_KeepOrder()
+    {
+        string input = WriteInputPng();
+        string gain = Save(TestLuts.Gain(9, 0.5f), "gain.cube");
+        string neg = Save(TestLuts.Negative(9), "neg.cube");
+
+        string output = Path.Combine(_dir, "out.png");
+        var r = await Run([], "apply", input, output, "--lut=" + gain, "-l", neg);
+        Assert.Equal(0, r.Code);
+        AssertNearPixel(output, 230, 204, 179);
+    }
+
+    private string WriteInputPng()
+    {
+        string path = Path.Combine(_dir, "in.png");
+        using var bmp = new SKBitmap(new SKImageInfo(8, 8, SKColorType.Rgba8888, SKAlphaType.Unpremul));
+        bmp.Erase(new SKColor(51, 102, 153));
+        using var img = SKImage.FromBitmap(bmp);
+        using var data = img.Encode(SKEncodedImageFormat.Png, 100);
+        File.WriteAllBytes(path, data.ToArray());
+        return path;
+    }
+
+    private static void AssertNearPixel(string path, int r, int g, int b)
+    {
+        using var decoded = SKBitmap.Decode(path);
+        SKColor c = decoded.GetPixel(3, 3);
+        Assert.InRange(c.Red, r - 1, r + 1);
+        Assert.InRange(c.Green, g - 1, g + 1);
+        Assert.InRange(c.Blue, b - 1, b + 1);
     }
 }
