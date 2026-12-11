@@ -5,23 +5,6 @@ namespace CubeLutProcessor.Cli;
 /// <summary>Entry point for the <c>cube-lut</c> command, decoupled from the console for testing.</summary>
 internal sealed class CliApp
 {
-    private const string Usage = """
-        cube-lut - apply, compose and validate .cube/.3dl 3D LUTs
-
-        Usage:
-          cube-lut apply <in-image> <out-image> --lut <file> [--lut <file>...] [--interp tri|tetra]
-          cube-lut compose <a> <b> [<c>...] -o <out> [--size N] [--interp tri|tetra]
-          cube-lut validate <lut>... [--strict] [--range-min F] [--range-max F]
-          cube-lut resize <lut> --size N -o <out> [--interp tri|tetra]
-          cube-lut invert <lut> -o <out> [--size N] [--iterations N]
-          cube-lut pipe --lut <file> (--width W --height H | --video-size WxH) [--pix-fmt rgb24|rgba|bgr24|bgra] [--interp tri|tetra]
-
-        Example (FFmpeg):
-          ffmpeg -i in.mp4 -f rawvideo -pix_fmt rgb24 - \
-            | cube-lut pipe --lut film.cube --width 1920 --height 1080 \
-            | ffmpeg -f rawvideo -pix_fmt rgb24 -s 1920x1080 -r 25 -i - out.mp4
-        """;
-
     private readonly TextWriter _out;
     private readonly TextWriter _err;
     private readonly Stream _stdin;
@@ -37,15 +20,38 @@ internal sealed class CliApp
 
     public async Task<int> RunAsync(string[] args)
     {
-        if (args.Length == 0 || args[0] is "-h" or "--help" or "help")
+        if (args.Length == 0 || args[0] is "-h" or "--help")
         {
-            _out.WriteLine(Usage);
+            _out.WriteLine(CommandHelp.Overview);
             return args.Length == 0 ? 2 : 0;
         }
 
         try
         {
+            if (args[0] == "help")
+            {
+                if (args.Length == 1)
+                {
+                    _out.WriteLine(CommandHelp.Overview);
+                    return 0;
+                }
+
+                if (CommandHelp.TryGet(args[1], out string topic))
+                {
+                    _out.WriteLine(topic);
+                    return 0;
+                }
+
+                throw new CliUsageException($"Unknown command '{args[1]}'.");
+            }
+
             var parsed = ParsedArgs.Parse(args.Skip(1));
+            if ((parsed.Has("--help") || parsed.Has("-h")) && CommandHelp.TryGet(args[0], out string help))
+            {
+                _out.WriteLine(help);
+                return 0;
+            }
+
             return args[0] switch
             {
                 "apply" => Apply(parsed),
