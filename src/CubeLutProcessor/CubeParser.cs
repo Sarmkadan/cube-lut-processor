@@ -32,10 +32,14 @@ public static class CubeParser
         {
             lineNumber++;
             string trimmed = line.Trim();
-            int hash = trimmed.IndexOf('#', StringComparison.Ordinal);
-            if (hash >= 0)
+            // TITLE is parsed before comment stripping so a '#' inside a quoted title survives.
+            if (!IsTitleLine(trimmed))
             {
-                trimmed = trimmed[..hash].Trim();
+                int hash = trimmed.IndexOf('#', StringComparison.Ordinal);
+                if (hash >= 0)
+                {
+                    trimmed = trimmed[..hash].Trim();
+                }
             }
 
             if (trimmed.Length == 0)
@@ -134,15 +138,34 @@ public static class CubeParser
         return new Lut3D(size, data, min, max, title);
     }
 
+    private static bool IsTitleLine(string trimmed)
+    {
+        int end = trimmed.IndexOfAny([' ', '\t']);
+        string keyword = end < 0 ? trimmed : trimmed[..end];
+        return keyword.Equals("TITLE", StringComparison.OrdinalIgnoreCase);
+    }
+
+    // Quoted: everything up to the last '"' (a trailing comment is dropped).
+    // Unquoted: everything up to the first '#'.
     private static string ParseTitle(string line)
     {
         string rest = line[5..].Trim();
-        if (rest.Length >= 2 && rest[0] == '"' && rest[^1] == '"')
+        if (rest.StartsWith('"'))
         {
-            rest = rest[1..^1];
+            int close = rest.LastIndexOf('"');
+            if (close > 0)
+            {
+                return rest[1..close];
+            }
         }
 
-        return rest;
+        int hash = rest.IndexOf('#', StringComparison.Ordinal);
+        if (hash >= 0)
+        {
+            rest = rest[..hash];
+        }
+
+        return rest.Trim();
     }
 
     private static Rgb ParseTriple(string[] parts, int start, int lineNumber, string what)

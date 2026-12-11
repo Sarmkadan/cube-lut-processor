@@ -14,7 +14,7 @@ public static class LutWriter
         if (!string.IsNullOrEmpty(lut.Title))
         {
             writer.Write("TITLE \"");
-            writer.Write(lut.Title.Replace("\"", "'", StringComparison.Ordinal));
+            writer.Write(SanitizeTitle(lut.Title));
             writer.Write("\"\n");
         }
 
@@ -73,6 +73,21 @@ public static class LutWriter
                 }
             }
         }
+    }
+
+    // Control characters would break the single-line TITLE header, so they become spaces.
+    private static string SanitizeTitle(string title)
+    {
+        char[] chars = title.Replace("\"", "'", StringComparison.Ordinal).ToCharArray();
+        for (int i = 0; i < chars.Length; i++)
+        {
+            if (chars[i] < ' ')
+            {
+                chars[i] = ' ';
+            }
+        }
+
+        return new string(chars);
     }
 
     public static string ToCubeString(Lut3D lut)
