@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Globalization;
 using CubeLutProcessor;
 
 namespace CubeLutProcessor.Tests;
@@ -56,5 +58,56 @@ public class ValidatorTests
         var report = LutValidator.Validate(new Lut3D(9, data), maxEntryIssues: 10);
         Assert.Equal(10, report.Issues.Count(i => i.EntryIndex >= 0));
         Assert.Equal((9 * 9 * 9) - 10, report.SuppressedCount);
+    }
+
+    [Fact]
+    public void Validate_Messages_UseInvariantCulture()
+    {
+        var previous = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = new CultureInfo("de-DE");
+            var report = LutValidator.Validate(TestLuts.Gain(3, 1.5f));
+            var issue = Assert.Single(report.Issues, i => i.Code == "out-of-range" && i.EntryIndex == 2);
+            Assert.Contains("1.5", issue.Message, StringComparison.Ordinal);
+            Assert.DoesNotContain("1,5", issue.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previous;
+        }
+    }
+
+    [Fact]
+    public void Validate_LargeCap_RunsInLinearTime()
+    {
+        var data = Enumerable.Repeat(float.PositiveInfinity, 65 * 65 * 65 * 3).ToArray();
+        var stopwatch = Stopwatch.StartNew();
+        var report = LutValidator.Validate(new Lut3D(65, data), maxEntryIssues: 5000);
+        stopwatch.Stop();
+        Assert.Equal(5000, report.Issues.Count(i => i.EntryIndex >= 0));
+        Assert.Equal((65 * 65 * 65) - 5000, report.SuppressedCount);
+        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(2), $"Validation took {stopwatch.Elapsed}.");
+    }
+
+    [Fact]
+    public void Validate_NegativeCap_Throws()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => LutValidator.Validate(Lut3D.Identity(3), maxEntryIssues: -1));
+    }
+
+    [Fact]
+    public void Validate_InvertedRange_Throws()
+    {
+        Assert.Throws<ArgumentException>(() => LutValidator.Validate(Lut3D.Identity(3), rangeMin: 1f, rangeMax: 0f));
+    }
+
+    [Fact]
+    public void Validate_ZeroCap_SuppressesAllEntryIssues()
+    {
+        var report = LutValidator.Validate(TestLuts.Gain(5, 1.2f), maxEntryIssues: 0);
+        Assert.DoesNotContain(report.Issues, i => i.EntryIndex >= 0);
+        Assert.Contains(report.Issues, i => i.Code == "out-of-range-total");
+        Assert.Equal((5 * 5 * 5) - (4 * 4 * 4), report.SuppressedCount);
     }
 }

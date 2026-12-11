@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace CubeLutProcessor;
 
 public enum ValidationSeverity
@@ -35,8 +37,20 @@ public static class LutValidator
     public static ValidationReport Validate(Lut3D lut, float rangeMin = 0f, float rangeMax = 1f, int maxEntryIssues = 50)
     {
         ArgumentNullException.ThrowIfNull(lut);
+        ArgumentOutOfRangeException.ThrowIfNegative(maxEntryIssues);
+        if (float.IsNaN(rangeMin) || float.IsNaN(rangeMax))
+        {
+            throw new ArgumentException("Range bounds must not be NaN.");
+        }
+
+        if (rangeMin > rangeMax)
+        {
+            throw new ArgumentException(string.Create(CultureInfo.InvariantCulture, $"rangeMin {rangeMin} must not be greater than rangeMax {rangeMax}."));
+        }
+
         var issues = new List<ValidationIssue>();
         int suppressed = 0;
+        int entryIssues = 0;
 
         CheckDomain(lut.DomainMin, lut.DomainMax, issues);
 
@@ -51,14 +65,14 @@ public static class LutValidator
             if (!float.IsFinite(r) || !float.IsFinite(g) || !float.IsFinite(b))
             {
                 nonFinite++;
-                Add(new ValidationIssue(ValidationSeverity.Error, "non-finite", $"Entry {Describe(lut, e)} contains NaN or Infinity ({r}, {g}, {b}).", e));
+                Add(new ValidationIssue(ValidationSeverity.Error, "non-finite", string.Create(CultureInfo.InvariantCulture, $"Entry {Describe(lut, e)} contains NaN or Infinity ({r}, {g}, {b})."), e));
                 continue;
             }
 
             if (r < rangeMin || g < rangeMin || b < rangeMin || r > rangeMax || g > rangeMax || b > rangeMax)
             {
                 outOfRange++;
-                Add(new ValidationIssue(ValidationSeverity.Warning, "out-of-range", $"Entry {Describe(lut, e)} = ({r}, {g}, {b}) is outside [{rangeMin}, {rangeMax}].", e));
+                Add(new ValidationIssue(ValidationSeverity.Warning, "out-of-range", string.Create(CultureInfo.InvariantCulture, $"Entry {Describe(lut, e)} = ({r}, {g}, {b}) is outside [{rangeMin}, {rangeMax}]."), e));
             }
         }
 
@@ -76,9 +90,10 @@ public static class LutValidator
 
         void Add(ValidationIssue issue)
         {
-            if (issues.Count(i => i.EntryIndex >= 0) < maxEntryIssues)
+            if (entryIssues < maxEntryIssues)
             {
                 issues.Add(issue);
+                entryIssues++;
             }
             else
             {
@@ -100,7 +115,7 @@ public static class LutValidator
             }
             else if (mins[c] >= maxs[c])
             {
-                issues.Add(new ValidationIssue(ValidationSeverity.Error, "domain-inverted", $"DOMAIN_MIN {mins[c]} >= DOMAIN_MAX {maxs[c]} on channel {names[c]}."));
+                issues.Add(new ValidationIssue(ValidationSeverity.Error, "domain-inverted", string.Create(CultureInfo.InvariantCulture, $"DOMAIN_MIN {mins[c]} >= DOMAIN_MAX {maxs[c]} on channel {names[c]}.")));
             }
         }
     }
