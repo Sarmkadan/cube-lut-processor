@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace CubeLutProcessor.Cli;
 
 /// <summary>Entry point for the <c>cube-lut</c> command, decoupled from the console for testing.</summary>
@@ -12,7 +14,7 @@ internal sealed class CliApp
           cube-lut validate <lut>... [--strict] [--range-min F] [--range-max F]
           cube-lut resize <lut> --size N -o <out> [--interp tri|tetra]
           cube-lut invert <lut> -o <out> [--size N] [--iterations N]
-          cube-lut pipe --lut <file> --width W --height H [--pix-fmt rgb24|rgba|bgr24|bgra] [--interp tri|tetra]
+          cube-lut pipe --lut <file> (--width W --height H | --video-size WxH) [--pix-fmt rgb24|rgba|bgr24|bgra] [--interp tri|tetra]
 
         Example (FFmpeg):
           ffmpeg -i in.mp4 -f rawvideo -pix_fmt rgb24 - \
@@ -190,14 +192,67 @@ internal sealed class CliApp
 
     private async Task<int> PipeAsync(ParsedArgs a)
     {
-        var lut = LutFile.Load(a.Require("--lut", "-l"));
-        int width = a.GetInt("--width", "-W") ?? throw new CliUsageException("pipe requires --width.");
-        int height = a.GetInt("--height", "-H") ?? throw new CliUsageException("pipe requires --height.");
-        var format = RawFrameApplier.ParseFormat(a.Get("--pix-fmt") ?? "rgb24");
+        string lutPath = a.Require("--lut", "-l");
+        var (width, height) = PipeGeometry(a);
+        var format = PipeFormat(a);
+        var lut = LutFile.Load(lutPath);
         var applier = new RawFrameApplier(lut, width, height, format, Mode(a));
         long frames = await applier.ProcessAsync(_stdin, _stdout).ConfigureAwait(false);
         _err.WriteLine($"processed {frames} frames");
         return 0;
+    }
+
+    private static (int Width, int Height) PipeGeometry(ParsedArgs a)
+    {
+        string? size = a.Get("--video-size");
+        bool hasWidthHeight = a.Has("--width") || a.Has("-W") || a.Has("--height") || a.Has("-H");
+        int width;
+        int height;
+        if (size is not null)
+        {
+            if (hasWidthHeight)
+            {
+                throw new CliUsageException("pipe accepts either --video-size or --width/--height, not both.");
+            }
+
+            string[] parts = size.Split('x', 'X');
+            if (parts.Length != 2
+                || !int.TryParse(parts[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out width)
+                || !int.TryParse(parts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out height))
+            {
+                throw new CliUsageException($"Option --video-size expects WxH, got '{size}'.");
+            }
+        }
+        else
+        {
+            width = a.GetInt("--width", "-W") ?? throw new CliUsageException("pipe requires --width or --video-size.");
+            height = a.GetInt("--height", "-H") ?? throw new CliUsageException("pipe requires --height or --video-size.");
+        }
+
+        if (width < 1 || height < 1)
+        {
+            throw new CliUsageException($"pipe frame size must be positive, got {width}x{height}.");
+        }
+
+        // Frame bytes are at most 4 per pixel; compare without overflowing long.
+        if ((long)width * height > Array.MaxLength / 4)
+        {
+            throw new CliUsageException($"frame of {width}x{height} is too large.");
+        }
+
+        return (width, height);
+    }
+
+    private static RawPixelFormat PipeFormat(ParsedArgs a)
+    {
+        try
+        {
+            return RawFrameApplier.ParseFormat(a.Get("--pix-fmt") ?? "rgb24");
+        }
+        catch (ArgumentException ex)
+        {
+            throw new CliUsageException(ex.Message, ex);
+        }
     }
 
     private static float ParseFloatOpt(ParsedArgs a, string name, float fallback)

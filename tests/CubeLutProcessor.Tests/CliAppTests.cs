@@ -80,6 +80,57 @@ public sealed class CliAppTests : IDisposable
     }
 
     [Fact]
+    public async Task Pipe_VideoSizeOption_TransformsFrame()
+    {
+        string path = Save(TestLuts.Negative(5), "neg.cube");
+        byte[] frame = [0, 128, 255, 10, 20, 30];
+        var r = await Run(frame, "pipe", "--lut", path, "--video-size", "2x1", "--interp", "tri");
+        Assert.Equal(0, r.Code);
+        Assert.Equal(new byte[] { 255, 127, 0, 245, 235, 225 }, r.Stdout);
+    }
+
+    [Fact]
+    public async Task Pipe_HugeGeometry_ReturnsUsageError()
+    {
+        string path = Save(TestLuts.Negative(5), "neg.cube");
+        var r = await Run([], "pipe", "--lut", path, "--width", "100000", "--height", "100000");
+        Assert.Equal(2, r.Code);
+        Assert.Contains("too large", r.Err, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Pipe_ZeroWidth_ReturnsUsageError()
+    {
+        string path = Save(TestLuts.Negative(5), "neg.cube");
+        var r = await Run([], "pipe", "--lut", path, "--width", "0", "--height", "1");
+        Assert.Equal(2, r.Code);
+    }
+
+    [Fact]
+    public async Task Pipe_BadVideoSize_ReturnsUsageError()
+    {
+        string path = Save(TestLuts.Negative(5), "neg.cube");
+        var r = await Run([], "pipe", "--lut", path, "--video-size", "1920");
+        Assert.Equal(2, r.Code);
+    }
+
+    [Fact]
+    public async Task Pipe_GeometryCheckedBeforeLutLoad()
+    {
+        string missing = Path.Combine(_dir, "missing.cube");
+        var r = await Run([], "pipe", "--lut", missing, "--width", "0", "--height", "1");
+        Assert.Equal(2, r.Code);
+    }
+
+    [Fact]
+    public async Task Pipe_UnknownPixFmt_ReturnsUsageError()
+    {
+        string path = Save(TestLuts.Negative(5), "neg.cube");
+        var r = await Run([], "pipe", "--lut", path, "--video-size", "2x1", "--pix-fmt", "yuv420p");
+        Assert.Equal(2, r.Code);
+    }
+
+    [Fact]
     public async Task UnknownCommand_ReturnsUsageError()
     {
         var r = await Run([], "explode");
