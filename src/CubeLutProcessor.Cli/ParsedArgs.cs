@@ -7,6 +7,14 @@ internal sealed class ParsedArgs
 {
     private static readonly HashSet<string> Flags = new(StringComparer.Ordinal) { "--strict", "--help", "-h" };
 
+    private static readonly HashSet<string> KnownOptions = new(StringComparer.Ordinal)
+    {
+        "--lut", "-l", "--interp", "-i", "-o", "--output", "--size", "-s",
+        "--range-min", "--range-max", "--iterations", "--width", "-W", "--height", "-H",
+        "--pix-fmt", "--video-size",
+        "--strict", "--help", "-h",
+    };
+
     private readonly Dictionary<string, List<string>> _options = new(StringComparer.Ordinal);
 
     public List<string> Positionals { get; } = [];
@@ -18,16 +26,37 @@ internal sealed class ParsedArgs
         while (e.MoveNext())
         {
             string a = e.Current;
+            if (a == "--")
+            {
+                while (e.MoveNext())
+                {
+                    result.Positionals.Add(e.Current);
+                }
+
+                break;
+            }
+
             if (a.StartsWith('-') && a.Length > 1)
             {
                 int eq = a.IndexOf('=', StringComparison.Ordinal);
-                if (eq > 0)
+                string name = eq > 0 ? a[..eq] : a;
+                if (!KnownOptions.Contains(name))
                 {
-                    result.Add(a[..eq], a[(eq + 1)..]);
+                    throw new CliUsageException($"Unknown option {name}.{SuggestionFor(name)}");
                 }
-                else if (Flags.Contains(a))
+
+                if (Flags.Contains(name))
                 {
-                    result.Add(a, "true");
+                    if (eq > 0)
+                    {
+                        throw new CliUsageException($"Option {name} does not take a value.");
+                    }
+
+                    result.Add(name, "true");
+                }
+                else if (eq > 0)
+                {
+                    result.Add(name, a[(eq + 1)..]);
                 }
                 else
                 {
@@ -46,6 +75,51 @@ internal sealed class ParsedArgs
         }
 
         return result;
+    }
+
+    private static string SuggestionFor(string unknown)
+    {
+        string? candidate = null;
+        foreach (string known in KnownOptions)
+        {
+            if (!known.StartsWith("--", StringComparison.Ordinal) || Levenshtein(unknown, known) > 2)
+            {
+                continue;
+            }
+
+            if (candidate is not null)
+            {
+                return string.Empty;
+            }
+
+            candidate = known;
+        }
+
+        return candidate is null ? string.Empty : $" Did you mean {candidate}?";
+    }
+
+    private static int Levenshtein(string a, string b)
+    {
+        int[] prev = new int[b.Length + 1];
+        int[] curr = new int[b.Length + 1];
+        for (int j = 0; j <= b.Length; j++)
+        {
+            prev[j] = j;
+        }
+
+        for (int i = 1; i <= a.Length; i++)
+        {
+            curr[0] = i;
+            for (int j = 1; j <= b.Length; j++)
+            {
+                int cost = a[i - 1] == b[j - 1] ? 0 : 1;
+                curr[j] = Math.Min(Math.Min(curr[j - 1] + 1, prev[j] + 1), prev[j - 1] + cost);
+            }
+
+            (prev, curr) = (curr, prev);
+        }
+
+        return prev[b.Length];
     }
 
     public bool Has(string name) => _options.ContainsKey(name);

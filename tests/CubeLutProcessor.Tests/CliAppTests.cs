@@ -51,6 +51,15 @@ public sealed class CliAppTests : IDisposable
     }
 
     [Fact]
+    public async Task Validate_MisspelledStrict_ReturnsUsageError()
+    {
+        string path = Save(TestLuts.Gain(3, 1.5f), "hot-typo.cube");
+        var r = await Run([], "validate", "--strcit", path);
+        Assert.Equal(2, r.Code);
+        Assert.Contains("Unknown option", r.Err, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Validate_StrictFailsOnWarnings()
     {
         string path = Save(TestLuts.Gain(3, 1.5f), "hot.cube");
