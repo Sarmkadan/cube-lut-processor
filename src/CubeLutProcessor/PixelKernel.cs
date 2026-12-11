@@ -4,8 +4,10 @@ namespace CubeLutProcessor;
 public static class PixelKernel
 {
     /// <summary>
-    /// Transforms <paramref name="pixels"/> in place. <paramref name="channels"/> is 3 (RGB) or 4 (RGBA);
-    /// for 4 channels alpha is preserved. <paramref name="redFirst"/> false means BGR(A) order.
+    /// Transforms <paramref name="pixels"/> in place. Bytes are interpreted as 0..1 values (value / 255) and
+    /// passed to the interpolator unchanged, which maps them through the LUT domain and clamps values outside it.
+    /// <paramref name="channels"/> is 3 (RGB) or 4 (RGBA); for 4 channels alpha is preserved.
+    /// <paramref name="redFirst"/> false means BGR(A) order.
     /// </summary>
     public static void Apply(Span<byte> pixels, int channels, Lut3D lut, IInterpolator interpolator, bool redFirst = true)
     {
@@ -23,15 +25,10 @@ public static class PixelKernel
 
         int ri = redFirst ? 0 : 2;
         int bi = redFirst ? 2 : 0;
-        var min = lut.DomainMin;
-        var span = lut.DomainMax - min;
         const float inv = 1f / 255f;
         for (int p = 0; p < pixels.Length; p += channels)
         {
-            var input = new Rgb(
-                min.R + (pixels[p + ri] * inv * span.R),
-                min.G + (pixels[p + 1] * inv * span.G),
-                min.B + (pixels[p + bi] * inv * span.B));
+            var input = new Rgb(pixels[p + ri] * inv, pixels[p + 1] * inv, pixels[p + bi] * inv);
             var o = interpolator.Sample(lut, input);
             pixels[p + ri] = ToByte(o.R);
             pixels[p + 1] = ToByte(o.G);

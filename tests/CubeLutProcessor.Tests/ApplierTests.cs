@@ -15,6 +15,33 @@ public class ApplierTests
     }
 
     [Fact]
+    public void PixelKernel_IdentityOverWideDomain_LeavesBytesUnchanged()
+    {
+        var lut = Lut3D.FromFunction(5, c => c, new Rgb(0, 0, 0), new Rgb(2, 2, 2));
+        byte[] px = [128, 64, 32];
+        PixelKernel.Apply(px, 3, lut, Interpolator.Tetrahedral);
+        Assert.Equal(new byte[] { 128, 64, 32 }, px);
+    }
+
+    [Fact]
+    public void PixelKernel_IdentityOverNegativeDomain_LeavesBytesUnchanged()
+    {
+        var lut = Lut3D.FromFunction(9, c => c, new Rgb(-1, -1, -1), new Rgb(1, 1, 1));
+        byte[] px = [0, 128, 255];
+        PixelKernel.Apply(px, 3, lut, Interpolator.Tetrahedral);
+        Assert.Equal(new byte[] { 0, 128, 255 }, px);
+    }
+
+    [Fact]
+    public void PixelKernel_DomainNarrowerThanInput_Clamps()
+    {
+        var lut = Lut3D.FromFunction(5, c => c, new Rgb(0, 0, 0), new Rgb(0.5f, 0.5f, 0.5f));
+        byte[] px = [255, 255, 255];
+        PixelKernel.Apply(px, 3, lut, Interpolator.Tetrahedral);
+        Assert.Equal(new byte[] { 128, 128, 128 }, px);
+    }
+
+    [Fact]
     public void PixelKernel_Rgba_PreservesAlpha()
     {
         byte[] px = [10, 20, 30, 77];
