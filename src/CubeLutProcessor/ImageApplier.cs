@@ -38,16 +38,57 @@ public static class ImageApplier
     }
 
     /// <summary>Decodes <paramref name="inputPath"/>, applies the LUT and encodes by output extension (png, jpg, webp).</summary>
+    /// <remarks>The EXIF orientation of the input is applied, so the output is upright; the output carries no EXIF metadata.</remarks>
     public static void ApplyFile(string inputPath, string outputPath, Lut3D lut, InterpolationMode mode = InterpolationMode.Tetrahedral, int quality = 95)
     {
-        using var source = SKBitmap.Decode(inputPath) ?? throw new InvalidDataException($"Could not decode image '{inputPath}'.");
-        using var result = Apply(source, lut, mode);
         var format = FormatFor(outputPath);
+        using var codec = SKCodec.Create(inputPath) ?? throw new InvalidDataException($"Could not decode image '{inputPath}'.");
+        using var source = SKBitmap.Decode(codec) ?? throw new InvalidDataException($"Could not decode image '{inputPath}'.");
+        using var graded = Apply(source, lut, mode);
+        using var result = Normalize(graded, codec.EncodedOrigin);
         using var image = SKImage.FromBitmap(result);
         using var data = image.Encode(format, quality) ?? throw new InvalidOperationException($"Could not encode '{outputPath}'.");
         using var fs = File.Create(outputPath);
         data.SaveTo(fs);
     }
+
+    /// <summary>Returns a new upright unpremultiplied RGBA8888 copy of <paramref name="bitmap"/> with the EXIF <paramref name="origin"/> transform applied.</summary>
+    /// <remarks>Width and height swap for the four transposed origins (LeftTop, RightTop, RightBottom, LeftBottom).</remarks>
+    internal static SKBitmap Normalize(SKBitmap bitmap, SKEncodedOrigin origin)
+    {
+        int w = bitmap.Width;
+        int h = bitmap.Height;
+        bool transposed = origin is SKEncodedOrigin.LeftTop or SKEncodedOrigin.RightTop
+            or SKEncodedOrigin.RightBottom or SKEncodedOrigin.LeftBottom;
+        var result = new SKBitmap(new SKImageInfo(transposed ? h : w, transposed ? w : h, SKColorType.Rgba8888, SKAlphaType.Unpremul));
+        try
+        {
+            using var canvas = new SKCanvas(result);
+            using var paint = new SKPaint { BlendMode = SKBlendMode.Src };
+            canvas.SetMatrix(OriginMatrix(origin, w, h));
+            canvas.DrawBitmap(bitmap, 0, 0, paint);
+        }
+        catch
+        {
+            result.Dispose();
+            throw;
+        }
+
+        return result;
+    }
+
+    /// <summary>Maps source pixel coordinates (x, y) of a w×h image to upright coordinates.</summary>
+    private static SKMatrix OriginMatrix(SKEncodedOrigin origin, int w, int h) => origin switch
+    {
+        SKEncodedOrigin.TopRight => new SKMatrix(-1, 0, w, 0, 1, 0, 0, 0, 1),
+        SKEncodedOrigin.BottomRight => new SKMatrix(-1, 0, w, 0, -1, h, 0, 0, 1),
+        SKEncodedOrigin.BottomLeft => new SKMatrix(1, 0, 0, 0, -1, h, 0, 0, 1),
+        SKEncodedOrigin.LeftTop => new SKMatrix(0, 1, 0, 1, 0, 0, 0, 0, 1),
+        SKEncodedOrigin.RightTop => new SKMatrix(0, -1, h, 1, 0, 0, 0, 0, 1),
+        SKEncodedOrigin.RightBottom => new SKMatrix(0, -1, h, -1, 0, w, 0, 0, 1),
+        SKEncodedOrigin.LeftBottom => new SKMatrix(0, 1, 0, -1, 0, w, 0, 0, 1),
+        _ => SKMatrix.CreateIdentity(),
+    };
 
     internal static SKEncodedImageFormat FormatFor(string path) => Path.GetExtension(path).ToUpperInvariant() switch
     {
