@@ -1,3 +1,7 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
 using CubeLutProcessor;
 using CubeLutProcessor.Cli;
 
@@ -12,7 +16,10 @@ public sealed class LutFileContractTests
     {
         string path = TestLuts.TempPath(ext);
         string upper = Path.ChangeExtension(path, ext.ToUpperInvariant());
-        string mixed = Path.ChangeExtension(path, new string(ext.Select((c, i) => i % 2 == 1 ? char.ToUpperInvariant(c) : c).ToArray()));
+        string mixed = Path.ChangeExtension(
+            path,
+            new string(ext.Select((c, i) => i % 2 == 1 ? char.ToUpperInvariant(c) : c).ToArray()));
+
         try
         {
             LutFile.Save(Lut3D.Identity(3), path);
@@ -34,11 +41,13 @@ public sealed class LutFileContractTests
     [Fact]
     public void Load_DoubleExtension_UsesLast()
     {
-        string path = Path.Combine(Path.GetTempPath(), $"cube-lut-test-{Guid.NewGuid():N}.v2.cube");
+        string path = Path.Combine(
+            Path.GetTempPath(),
+            $"cube-lut-test-{Guid.NewGuid():N}.v2.cube");
+
         try
         {
             LutFile.Save(Lut3D.Identity(2), path);
-
             Assert.Equal(2, LutFile.Load(path).Size);
         }
         finally
@@ -50,7 +59,9 @@ public sealed class LutFileContractTests
     [Fact]
     public void Load_NoExtension_ThrowsFormatExceptionNamingEmptyExtension()
     {
-        string path = Path.Combine(Path.GetTempPath(), $"cube-lut-test-{Guid.NewGuid():N}");
+        string path = Path.Combine(
+            Path.GetTempPath(),
+            $"cube-lut-test-{Guid.NewGuid():N}");
 
         var ex = Assert.Throws<LutFormatException>(() => LutFile.Load(path));
         Assert.Contains("Unsupported LUT extension ''", ex.Message, StringComparison.Ordinal);
@@ -60,7 +71,6 @@ public sealed class LutFileContractTests
     public void Load_MissingFile_ThrowsFileNotFound()
     {
         string path = TestLuts.TempPath(".cube");
-
         Assert.Throws<FileNotFoundException>(() => LutFile.Load(path));
     }
 
@@ -72,8 +82,9 @@ public sealed class LutFileContractTests
         try
         {
             Exception ex = Record.Exception(() => LutFile.Load(dir));
-
-            Assert.True(ex is UnauthorizedAccessException or IOException, $"Unexpected exception: {ex?.GetType()}");
+            Assert.True(
+                ex is UnauthorizedAccessException or IOException,
+                $"Unexpected exception: {ex?.GetType()}");
         }
         finally
         {
@@ -88,7 +99,6 @@ public sealed class LutFileContractTests
         try
         {
             File.WriteAllText(path, string.Empty);
-
             var ex = Assert.Throws<LutFormatException>(() => LutFile.Load(path));
             Assert.Contains("Missing LUT_3D_SIZE.", ex.Message, StringComparison.Ordinal);
         }
@@ -105,7 +115,6 @@ public sealed class LutFileContractTests
         try
         {
             File.WriteAllText(path, string.Empty);
-
             var ex = Assert.Throws<LutFormatException>(() => LutFile.Load(path));
             Assert.Contains("No table data found.", ex.Message, StringComparison.Ordinal);
         }
@@ -118,7 +127,9 @@ public sealed class LutFileContractTests
     [Fact]
     public void Save_ToMissingDirectory_ThrowsDirectoryNotFound()
     {
-        string dir = Path.Combine(Path.GetTempPath(), $"cube-lut-missing-{Guid.NewGuid():N}");
+        string dir = Path.Combine(
+            Path.GetTempPath(),
+            $"cube-lut-missing-{Guid.NewGuid():N}");
         string path = Path.Combine(dir, "out.cube");
 
         Assert.Throws<DirectoryNotFoundException>(() => LutFile.Save(Lut3D.Identity(2), path));
@@ -136,7 +147,6 @@ public sealed class LutFileContractTests
         try
         {
             LutFile.Save(Lut3D.Identity(size), path);
-
             Assert.Equal(size, LutFile.Load(path).Size);
         }
         finally
@@ -158,7 +168,9 @@ public sealed class LutFileContractTests
 
         Assert.Equal(1, code);
         string text = o.ToString() + e.ToString();
-        Assert.True(text.Contains(path, StringComparison.Ordinal) || text.Contains("Could not find", StringComparison.OrdinalIgnoreCase),
+        Assert.True(
+            text.Contains(path, StringComparison.Ordinal) ||
+            text.Contains("Could not find", StringComparison.OrdinalIgnoreCase),
             $"Output did not mention the missing file: {text}");
     }
 }
