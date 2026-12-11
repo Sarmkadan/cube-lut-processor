@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Numerics;
 
 namespace CubeLutProcessor;
 
@@ -36,13 +37,23 @@ public static class LutWriter
         }
     }
 
-    /// <summary>Writes a .3dl with a 10-bit input mesh and integer output scaled to <paramref name="outputMax"/>.</summary>
+    /// <summary>
+    /// Writes a .3dl with a 10-bit input mesh and integer output scaled to <paramref name="outputMax"/>.
+    /// When <paramref name="outputMax"/> + 1 and <c>Size - 1</c> are both powers of two, a <c>3DMESH</c> line and
+    /// a <c>Mesh</c> header recording the bit depths are written first so that readers keep the output scale.
+    /// </summary>
     public static void Write3dl(Lut3D lut, TextWriter writer, int outputMax = 4095)
     {
         ArgumentNullException.ThrowIfNull(lut);
         ArgumentNullException.ThrowIfNull(writer);
         ArgumentOutOfRangeException.ThrowIfLessThan(outputMax, 1);
         int n = lut.Size;
+        if (BitOperations.IsPow2((uint)outputMax + 1) && BitOperations.IsPow2((uint)(n - 1)))
+        {
+            writer.Write("3DMESH\n");
+            writer.Write(string.Create(CultureInfo.InvariantCulture, $"Mesh {BitOperations.Log2((uint)(n - 1))} {BitOperations.Log2((uint)outputMax + 1)}\n"));
+        }
+
         var mesh = new string[n];
         for (int i = 0; i < n; i++)
         {

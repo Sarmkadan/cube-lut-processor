@@ -23,12 +23,14 @@ public static class ThreeDlParser
     }
 
     /// <param name="reader">Source text.</param>
-    /// <param name="outputMax">Integer code value that maps to 1.0; detected from the data when null.</param>
+    /// <param name="outputMax">Integer code value that maps to 1.0; when null, taken from a <c>Mesh</c> header or detected from the data.</param>
     public static Lut3D Parse(TextReader reader, int? outputMax = null)
     {
         ArgumentNullException.ThrowIfNull(reader);
         int meshCount = 0;
+        int? meshOutputBits = null;
         var rows = new List<(int R, int G, int B)>();
+        const long maxRows = (long)Lut3D.MaxSize * Lut3D.MaxSize * Lut3D.MaxSize;
         int lineNumber = 0;
         string? line;
         while ((line = reader.ReadLine()) != null)
@@ -40,9 +42,10 @@ public static class ThreeDlParser
                 continue;
             }
 
-            if (char.IsLetter(trimmed[0]))
+            if (char.IsLetter(trimmed[0]) || trimmed.StartsWith("3DMESH", StringComparison.OrdinalIgnoreCase))
             {
-                // Header keywords such as "3DMESH" or "Mesh 4 12" are informational.
+                // Header keywords such as "3DMESH" are informational; "Mesh <inputBits> <outputBits>" gives the output depth.
+                meshOutputBits = TryParseMeshOutputBits(trimmed) ?? meshOutputBits;
                 continue;
             }
 
@@ -66,6 +69,11 @@ public static class ThreeDlParser
             if (parts.Length != 3)
             {
                 throw new LutFormatException("Table row requires exactly three integers.", lineNumber);
+            }
+
+            if (rows.Count >= maxRows)
+            {
+                throw new LutFormatException($"More than {maxRows} table rows.", lineNumber);
             }
 
             rows.Add((ParseInt(parts[0], lineNumber), ParseInt(parts[1], lineNumber), ParseInt(parts[2], lineNumber)));
@@ -93,7 +101,7 @@ public static class ThreeDlParser
             maxValue = Math.Max(maxValue, Math.Max(r, Math.Max(g, b)));
         }
 
-        float scale = outputMax ?? DetectDepth(maxValue);
+        float scale = outputMax ?? (meshOutputBits is int bits ? (1 << bits) - 1 : DetectDepth(maxValue));
         var data = new float[rows.Count * 3];
         int i = 0;
         for (int r = 0; r < size; r++)
@@ -125,6 +133,24 @@ public static class ThreeDlParser
         }
 
         return maxValue;
+    }
+
+    /// <summary>Returns the output bit depth from a <c>Mesh &lt;inputBits&gt; &lt;outputBits&gt;</c> line, or null if it is not one or the depth is outside 1..16.</summary>
+    private static int? TryParseMeshOutputBits(string line)
+    {
+        string[] parts = line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length != 3 || !parts[0].Equals("Mesh", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        if (!int.TryParse(parts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out _)
+            || !int.TryParse(parts[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out int outputBits))
+        {
+            return null;
+        }
+
+        return outputBits is >= 1 and <= 16 ? outputBits : null;
     }
 
     private static int ParseInt(string s, int lineNumber)
