@@ -82,6 +82,10 @@ if (!report.IsValid)
 ImageApplier.ApplyFile("in.png", "out.png", lut, InterpolationMode.Tetrahedral);
 ```
 
+The library depends only on the managed `SkiaSharp` package. On Linux, add a native asset package to your
+application, for example `SkiaSharp.NativeAssets.Linux` (fontconfig-enabled) or
+`SkiaSharp.NativeAssets.Linux.NoDependencies` (for Alpine/musl or minimal images), so that `libSkiaSharp.so` is available at runtime.
+
 ## Project layout
 
 ```
