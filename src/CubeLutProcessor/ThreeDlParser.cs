@@ -37,6 +37,12 @@ public static class ThreeDlParser
         {
             lineNumber++;
             string trimmed = line.Trim();
+            int comment = trimmed.IndexOf('#');
+            if (comment >= 0)
+            {
+                trimmed = trimmed[..comment].TrimEnd();
+            }
+
             if (trimmed.Length == 0 || trimmed[0] == '#')
             {
                 continue;
@@ -57,9 +63,14 @@ public static class ThreeDlParser
                     throw new LutFormatException("Unexpected mesh line inside table data.", lineNumber);
                 }
 
-                foreach (string p in parts)
+                int[] mesh = new int[parts.Length];
+                for (int k = 0; k < parts.Length; k++)
                 {
-                    ParseInt(p, lineNumber);
+                    mesh[k] = ParseInt(parts[k], lineNumber);
+                    if (k > 0 && mesh[k] <= mesh[k - 1])
+                    {
+                        throw new LutFormatException("Mesh values must be strictly increasing.", lineNumber);
+                    }
                 }
 
                 meshCount = parts.Length;
@@ -77,6 +88,13 @@ public static class ThreeDlParser
             }
 
             rows.Add((ParseInt(parts[0], lineNumber), ParseInt(parts[1], lineNumber), ParseInt(parts[2], lineNumber)));
+        }
+
+        // A size-3 mesh line "a b c" has three numbers and is read as a data row by the loop above.
+        if (rows.Count == 28 && meshCount == 0 && rows[0].R < rows[0].G && rows[0].G < rows[0].B)
+        {
+            meshCount = 3;
+            rows.RemoveAt(0);
         }
 
         if (rows.Count == 0)
