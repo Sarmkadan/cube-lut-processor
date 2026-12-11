@@ -18,7 +18,7 @@ internal sealed class CliApp
         _stdout = stdout;
     }
 
-    public async Task<int> RunAsync(string[] args)
+    public async Task<int> RunAsync(string[] args, CancellationToken cancellationToken = default)
     {
         if (args.Length == 0 || args[0] is "-h" or "--help")
         {
@@ -59,7 +59,7 @@ internal sealed class CliApp
                 "validate" => Validate(parsed),
                 "resize" => Resize(parsed),
                 "invert" => Invert(parsed),
-                "pipe" => await PipeAsync(parsed).ConfigureAwait(false),
+                "pipe" => await PipeAsync(parsed, cancellationToken).ConfigureAwait(false),
                 _ => throw new CliUsageException($"Unknown command '{args[0]}'."),
             };
         }
@@ -196,14 +196,20 @@ internal sealed class CliApp
         return 0;
     }
 
-    private async Task<int> PipeAsync(ParsedArgs a)
+    private async Task<int> PipeAsync(ParsedArgs a, CancellationToken cancellationToken)
     {
         string lutPath = a.Require("--lut", "-l");
         var (width, height) = PipeGeometry(a);
         var format = PipeFormat(a);
         var lut = LutFile.Load(lutPath);
         var applier = new RawFrameApplier(lut, width, height, format, Mode(a));
-        long frames = await applier.ProcessAsync(_stdin, _stdout).ConfigureAwait(false);
+        long frames = await applier.ProcessAsync(_stdin, _stdout, cancellationToken).ConfigureAwait(false);
+        if (cancellationToken.IsCancellationRequested)
+        {
+            _err.WriteLine($"processed {frames} frames (cancelled)");
+            return 130;
+        }
+
         _err.WriteLine($"processed {frames} frames");
         return 0;
     }

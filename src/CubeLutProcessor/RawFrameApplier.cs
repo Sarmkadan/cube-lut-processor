@@ -77,15 +77,21 @@ public sealed class RawFrameApplier
     /// Reads whole frames from <paramref name="input"/> until end of stream, writing transformed frames
     /// to <paramref name="output"/>. Returns the number of frames processed.
     /// </summary>
+    /// <remarks>
+    /// Cancellation is only observed between frames: once a frame has been read it is transformed and
+    /// written in full, so <paramref name="output"/> never ends in a partial frame. When cancelled, no
+    /// further frames are read, the output is flushed, and the count of frames written so far is returned
+    /// without throwing; callers check <paramref name="cancellationToken"/> to tell the two apart.
+    /// </remarks>
     public async Task<long> ProcessAsync(Stream input, Stream output, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(input);
         ArgumentNullException.ThrowIfNull(output);
         var buffer = new byte[FrameSize];
         long frames = 0;
-        while (true)
+        while (!cancellationToken.IsCancellationRequested)
         {
-            int read = await ReadFullAsync(input, buffer, cancellationToken).ConfigureAwait(false);
+            int read = await ReadFullAsync(input, buffer).ConfigureAwait(false);
             if (read == 0)
             {
                 break;
@@ -97,20 +103,21 @@ public sealed class RawFrameApplier
             }
 
             ApplyFrame(buffer);
-            await output.WriteAsync(buffer, cancellationToken).ConfigureAwait(false);
+            // Not cancellable on purpose: a frame that has started is written in full.
+            await output.WriteAsync(buffer, CancellationToken.None).ConfigureAwait(false);
             frames++;
         }
 
-        await output.FlushAsync(cancellationToken).ConfigureAwait(false);
+        await output.FlushAsync(CancellationToken.None).ConfigureAwait(false);
         return frames;
     }
 
-    private static async Task<int> ReadFullAsync(Stream input, byte[] buffer, CancellationToken ct)
+    private static async Task<int> ReadFullAsync(Stream input, byte[] buffer)
     {
         int total = 0;
         while (total < buffer.Length)
         {
-            int n = await input.ReadAsync(buffer.AsMemory(total), ct).ConfigureAwait(false);
+            int n = await input.ReadAsync(buffer.AsMemory(total)).ConfigureAwait(false);
             if (n == 0)
             {
                 break;
